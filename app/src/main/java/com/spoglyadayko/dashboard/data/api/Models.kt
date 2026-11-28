@@ -189,6 +189,14 @@ data class WorkerStats(
     @SerialName("memory_total_mb") val memoryTotalMb: Long? = null,
     @SerialName("cpu_temp_c") val cpuTempC: Double? = null,
     @SerialName("offline_since") val offlineSince: String? = null,
+    // Worker -> NAS: "primary" (direct ethernet) / "fallback" (Wi-Fi), reported by the worker.
+    @SerialName("nas_route") val nasRoute: String? = null,
+    // CIFS source currently mounted, e.g. "//10.0.0.1/NAS"; null when not mounted (automount idle).
+    @SerialName("nas_source") val nasSource: String? = null,
+    // Master -> worker HTTP route: "primary" / "fallback" (last route that answered; added by the master).
+    val route: String? = null,
+    @SerialName("route_url") val routeUrl: String? = null,
+    @SerialName("fallback_configured") val fallbackConfigured: Boolean? = null,
 )
 
 @Serializable

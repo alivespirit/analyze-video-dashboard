@@ -184,6 +184,24 @@ private fun WorkerCard(worker: WorkerStats) {
             }
             Spacer(Modifier.height(8.dp))
 
+            // Master -> worker link. `route` is the last route that answered, so it's only
+            // meaningful while the worker is online; hidden when no fallback route is configured.
+            if (worker.status == "ok" && worker.fallbackConfigured == true && worker.route != null) {
+                RouteRow(
+                    label = "Link",
+                    route = worker.route,
+                    host = worker.routeUrl?.let { hostOfUrl(it) },
+                )
+            }
+            // Worker -> NAS mount (worker-reported).
+            if (worker.nasRoute != null) {
+                RouteRow(
+                    label = "NAS",
+                    route = worker.nasRoute,
+                    host = worker.nasSource?.removePrefix("//")?.substringBefore("/") ?: "not mounted",
+                )
+            }
+
             if (worker.activeTasks != null && worker.maxTasks != null) {
                 StatRow(
                     icon = Icons.Default.PlayArrow,
@@ -297,8 +315,24 @@ private fun batteryColor(percent: Double) = when {
     else -> MaterialTheme.colorScheme.error
 }
 
+// Direct ethernet ("primary") vs Wi-Fi ("fallback") route; fallback is tinted as a warning.
 @Composable
-private fun StatRow(icon: ImageVector, label: String, value: String) {
+private fun RouteRow(label: String, route: String, host: String?) {
+    val isFallback = route == "fallback"
+    val name = if (isFallback) "Wi-Fi fallback" else "direct"
+    StatRow(
+        icon = if (isFallback) Icons.Default.Wifi else Icons.Default.SettingsEthernet,
+        label = label,
+        value = if (host.isNullOrBlank()) name else "$name · $host",
+        valueColor = if (isFallback) MaterialTheme.colorScheme.tertiary else null,
+    )
+}
+
+private fun hostOfUrl(url: String): String? =
+    runCatching { java.net.URI(url).host }.getOrNull()
+
+@Composable
+private fun StatRow(icon: ImageVector, label: String, value: String, valueColor: Color? = null) {
     Row(
         modifier = Modifier.padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -318,7 +352,7 @@ private fun StatRow(icon: ImageVector, label: String, value: String) {
         Text(
             value,
             style = MaterialTheme.typography.bodySmall.mono(),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = valueColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

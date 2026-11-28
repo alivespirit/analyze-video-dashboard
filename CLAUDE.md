@@ -78,7 +78,7 @@ Bottom navigation with 4 tabs (Today, Stats, Overall, Monitoring) using Horizont
 | Today Stats | `ui/todaystats/TodayStatsScreen.kt`, `TodayStatsViewModel.kt` | Status counts, gate counts, processing time chart, away/back intervals |
 | Overall Stats | `ui/overallstats/OverallStatsScreen.kt`, `OverallStatsViewModel.kt` | Per-day video counts, weekday heatmaps |
 | Gate Crossings | `ui/gatecrossings/GateCrossingsScreen.kt`, `GateCrossingsViewModel.kt` | Videos with ReID crops, direction, match scores |
-| Monitoring | `ui/monitoring/MonitoringScreen.kt`, `MonitoringViewModel.kt` | Master/worker CPU/RAM/battery/temp, Tesla SoC, processing ledger. Auto-refreshes 15s. |
+| Monitoring | `ui/monitoring/MonitoringScreen.kt`, `MonitoringViewModel.kt` | Master/worker CPU/RAM/battery/temp, worker Link (master→worker HTTP route, shown only when online and `fallback_configured`) and NAS (worker→share) rows — direct vs Wi-Fi fallback, fallback tinted `tertiary` — Tesla SoC, processing ledger. Auto-refreshes 15s. |
 | Settings | `ui/settings/SettingsScreen.kt`, `SettingsViewModel.kt` | Server URL, poll interval, notifications toggle, theme (Auto/Light/Dark) |
 | Fullscreen Player | `ui/today/FullscreenPlayerActivity.kt` | Standalone ExoPlayer activity |
 
