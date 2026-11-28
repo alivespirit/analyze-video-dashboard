@@ -16,10 +16,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.spoglyadayko.dashboard.data.api.CameraStatus
 import com.spoglyadayko.dashboard.data.api.LedgerEntry
 import com.spoglyadayko.dashboard.data.api.MasterStats
 import com.spoglyadayko.dashboard.data.api.TeslaStats
 import com.spoglyadayko.dashboard.data.api.WorkerStats
+import com.spoglyadayko.dashboard.ui.components.CameraAvailabilityStrip
+import com.spoglyadayko.dashboard.ui.components.formatDurationShort
+import com.spoglyadayko.dashboard.ui.components.formatHhMm
+import com.spoglyadayko.dashboard.ui.components.rememberNowSeconds
 import com.spoglyadayko.dashboard.ui.theme.fmt
 import com.spoglyadayko.dashboard.ui.theme.mono
 import com.spoglyadayko.dashboard.ui.theme.statusColor
@@ -54,6 +59,10 @@ fun MonitoringScreen(viewModel: MonitoringViewModel = koinViewModel()) {
                     contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 104.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    // The camera feeds the whole pipeline, so it leads.
+                    if (data.camera != null) {
+                        item { CameraCard(data.camera) }
+                    }
                     item { MasterCard(data.master) }
                     if (data.worker != null) {
                         item { WorkerCard(data.worker) }
@@ -102,6 +111,94 @@ fun MonitoringScreen(viewModel: MonitoringViewModel = koinViewModel()) {
                         color = MaterialTheme.colorScheme.primary,
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CameraCard(camera: CameraStatus) {
+    val now = rememberNowSeconds()
+    val okColor = MaterialTheme.colorScheme.secondary
+    val downColor = MaterialTheme.colorScheme.error
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Camera", fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    color = when (camera.status) {
+                        "online" -> okColor
+                        "offline" -> downColor
+                        else -> MaterialTheme.colorScheme.outline
+                    },
+                    shape = RoundedCornerShape(4.dp),
+                ) {
+                    Text(
+                        camera.status,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+                if (camera.status == "offline" && camera.sinceTs != null) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "${formatDurationShort(now - camera.sinceTs)} · since ${formatHhMm(camera.sinceTs)}",
+                        style = MaterialTheme.typography.labelSmall.mono(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+
+            val reach = when {
+                camera.status == "online" && camera.latencyMs != null ->
+                    listOfNotNull("${camera.latencyMs} ms", camera.host).joinToString(" · ")
+                camera.lanOk == false -> "router unreachable too — master LAN issue"
+                camera.failingSinceTs != null -> "no answer for ${formatDurationShort(now - camera.failingSinceTs)}"
+                camera.lastOkTs != null -> "last answer ${formatHhMm(camera.lastOkTs)}"
+                else -> "—"
+            }
+            StatRow(
+                icon = if (camera.status == "online") Icons.Default.Videocam else Icons.Default.VideocamOff,
+                label = "LAN",
+                value = reach,
+                valueColor = if (camera.status != "online" && camera.failingSinceTs != null) downColor else null,
+            )
+            camera.lastRecordingTs?.let { ts ->
+                StatRow(
+                    icon = Icons.Default.Movie,
+                    label = "Last recording",
+                    value = "${formatDurationShort(now - ts)} ago (${formatHhMm(ts)})",
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+            CameraAvailabilityStrip(camera.outages24h, now, okColor, downColor)
+            Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+                Text(
+                    "24h",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.weight(1f))
+                val downSecs = camera.outages24h.sumOf { o ->
+                    ((o.end ?: now) - maxOf(o.start, now - 86_400.0)).coerceAtLeast(0.0)
+                }
+                val n = camera.outages24h.size
+                Text(
+                    if (n == 0) "no outages" else "$n outage${if (n > 1) "s" else ""} · ${formatDurationShort(downSecs)} down",
+                    style = MaterialTheme.typography.labelSmall.mono(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "now",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

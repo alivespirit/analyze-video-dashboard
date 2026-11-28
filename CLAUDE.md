@@ -73,12 +73,12 @@ Bottom navigation with 4 tabs (Today, Stats, Overall, Monitoring) using Horizont
 
 | Screen | Files | Description |
 |--------|-------|-------------|
-| Today | `ui/today/TodayScreen.kt`, `TodayViewModel.kt` | Per-video list with status, ReID, processing time. Day picker in top bar. |
+| Today | `ui/today/TodayScreen.kt`, `TodayViewModel.kt` | Per-video list with status, ReID, processing time. Day picker in top bar. A slim red "Camera offline · N min · since HH:MM" banner (`ui/components/CameraStatusUi.kt`) heads the list **only while** `/api/camera` reports `offline` — otherwise an empty list looks like a quiet day. The camera fetch is best-effort (older master → no banner). |
 | Video Detail | `ui/today/VideoDetailScreen.kt`, `VideoDetailViewModel.kt` | Tabbed: highlight player, logs, ReID crops (long-press to copy to gallery), frames |
 | Today Stats | `ui/todaystats/TodayStatsScreen.kt`, `TodayStatsViewModel.kt` | Status counts, gate counts, processing time chart, away/back intervals |
 | Overall Stats | `ui/overallstats/OverallStatsScreen.kt`, `OverallStatsViewModel.kt` | Per-day video counts, weekday heatmaps |
 | Gate Crossings | `ui/gatecrossings/GateCrossingsScreen.kt`, `GateCrossingsViewModel.kt` | Videos with ReID crops, direction, match scores |
-| Monitoring | `ui/monitoring/MonitoringScreen.kt`, `MonitoringViewModel.kt` | Master/worker CPU/RAM/battery/temp, worker Link (master→worker HTTP route, shown only when online and `fallback_configured`) and NAS (worker→share) rows — direct vs Wi-Fi fallback, fallback tinted `tertiary` — Tesla SoC, processing ledger. Auto-refreshes 15s. |
+| Monitoring | `ui/monitoring/MonitoringScreen.kt`, `MonitoringViewModel.kt` | **Camera** card first (status chip, LAN probe latency / "no answer for N min", "router unreachable too" for a master-side LAN fault, last recording age, and a 24h availability strip — green bar with red gaps for every failed-probe streak, blips ≥2 px wide), then Master/worker CPU/RAM/battery/temp, worker Link (master→worker HTTP route, shown only when online and `fallback_configured`) and NAS (worker→share) rows — direct vs Wi-Fi fallback, fallback tinted `tertiary` — Tesla SoC, processing ledger. Auto-refreshes 15s. |
 | Settings | `ui/settings/SettingsScreen.kt`, `SettingsViewModel.kt` | Server URL, poll interval, notifications toggle, theme (Auto/Light/Dark) |
 | Fullscreen Player | `ui/today/FullscreenPlayerActivity.kt` | Standalone ExoPlayer activity |
 
@@ -98,8 +98,9 @@ All endpoints hit the master server's log dashboard (`/api/*`). Base URL is conf
 | `GET /api/today/gate-crossings?day=` | Gate crossing videos with crops |
 | `GET /api/stats/overall` | Overall stats with heatmaps; weekday/time-of-day heatmaps use cache-extended history beyond log retention, weekday cells include per-bin `away_occurrences` / `back_occurrences` |
 | `GET /api/stats/reid` | ReID auto-detection accuracy per day: TP/FP/FN, precision/recall/F1, average match score, 7-day MA. Each per-day entry also returns `events: [{video, hhmmss, kind: TP\|FP\|FN\|FPFN, score, crop_url}]` for the recognition-wall view |
-| `GET /api/monitoring` | System monitoring data |
-| `GET /api/events/latest?since=` | Away/back events for notifications. May include `next_prediction: {kind, predicted_hhmm, confidence, basis_count, basis_total, imminent}` when the same-weekday pattern has ≥4 samples, ≥30% confidence, and the predicted time is within a 3-hour horizon |
+| `GET /api/monitoring` | System monitoring data, incl. `camera` (`CameraStatus`: `status` online/offline/unknown, `since_ts`, `failing_since_ts`, `latency_ms`, `lan_ok`, `outages_24h: [{start, end\|null}]`, `last_recording_ts`; null when the master has no `CAMERA_HOST`) |
+| `GET /api/camera` | Just `{camera: CameraStatus\|null}` — cheap, polled by the Today screen for the offline banner |
+| `GET /api/events/latest?since=` | Away/back events for notifications, plus `camera_status` and `camera_offline_since` ("HH:MM" while offline). May include `next_prediction: {kind, predicted_hhmm, confidence, basis_count, basis_total, imminent}` when the same-weekday pattern has ≥4 samples, ≥30% confidence, and the predicted time is within a 3-hour horizon |
 | `POST /api/reid/copy` | Copy ReID crop to pos/neg gallery |
 | `GET /api/image/{path}` | Serve crop/frame images |
 | `GET /api/highlight/{path}` | Serve highlight clips |
@@ -114,7 +115,7 @@ All endpoints hit the master server's log dashboard (`/api/*`). Base URL is conf
 ## Notification System
 
 `EventPollService` is a foreground service that polls `/api/events/latest` at a configurable interval (default 30s). Two notification channels:
-- **Status** (low priority): persistent notification showing current home/away status
+- **Status** (low priority): persistent notification showing current home/away status; while the camera is offline it is prefixed with "⚠️ Камера відпала о HH:MM · " (no separate push — the master already alerts in Telegram)
 - **Events** (high priority, vibration): away/back events with optional ReID crop thumbnails (BigPictureStyle)
 
 Tapping an event notification deep-links to the video detail screen via Intent extras (`video_basename`).

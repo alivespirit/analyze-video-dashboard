@@ -126,7 +126,7 @@ class EventPollService : Service() {
             var lastTs: String? = null
             try {
                 val initial = service.api.getEventsLatest(since = "00:00")
-                service.updateStatusNotification(initial.currentStatus, initial.currentStatusSince, initial.nextPrediction)
+                service.updateStatusNotification(initial.currentStatus, initial.currentStatusSince, initial.nextPrediction, initial.cameraOfflineSince)
                 lastTs = initial.serverTs
                 service.settings.setLastEventTs(initial.serverTs)
             } catch (_: Exception) {}
@@ -139,7 +139,7 @@ class EventPollService : Service() {
                     val resp = service.api.getEventsLatest(since = lastTs)
 
                     // Update persistent notification with current status
-                    service.updateStatusNotification(resp.currentStatus, resp.currentStatusSince, resp.nextPrediction)
+                    service.updateStatusNotification(resp.currentStatus, resp.currentStatusSince, resp.nextPrediction, resp.cameraOfflineSince)
 
                     // Post individual event notifications with unique IDs
                     resp.events.forEach { event ->
@@ -165,6 +165,7 @@ class EventPollService : Service() {
         status: String?,
         since: String?,
         prediction: com.spoglyadayko.dashboard.data.api.NextPrediction? = null,
+        cameraOfflineSince: String? = null, // "HH:MM" while the camera is offline, else null
     ) {
         val hhmm = since?.substringBeforeLast(":")
         val base = when (status) {
@@ -181,14 +182,18 @@ class EventPollService : Service() {
             }
             verb?.let { "$it ($pct%)" }
         }
-        val statusText = when {
+        val presenceText = when {
             base != null && predictionText != null -> "$base, $predictionText"
             base != null -> base
             predictionText != null -> predictionText.replaceFirstChar { it.uppercase() }
             else -> null
         }
+        // Camera down leads: home/away above is stale while no recordings arrive.
+        val cameraText = cameraOfflineSince?.let { "⚠️ Камера відпала о $it" }
+        val statusText = listOfNotNull(cameraText, presenceText).joinToString(" · ").ifEmpty { null }
         // Cache so onStartCommand reuses it instead of resetting to placeholder.
-        statusText?.let { lastStatusText = it }
+        // (A recovered camera must not leave its warning cached when there's nothing else to show.)
+        lastStatusText = statusText ?: lastStatusText?.takeUnless { cameraText == null && it.startsWith("⚠️ Камера") }
         val nm = getSystemService(NotificationManager::class.java)
         nm.notify(STATUS_NOTIFICATION_ID, buildStatusNotification(statusText))
     }

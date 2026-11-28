@@ -153,7 +153,37 @@ data class MonitoringResponse(
     val master: MasterStats,
     val worker: WorkerStats? = null,
     val tesla: TeslaStats? = null,
+    val camera: CameraStatus? = null,
     @SerialName("ledger_recent") val ledgerRecent: List<LedgerEntry>,
+)
+
+// Camera LAN reachability probed by the master (TCP + TLS handshake). null = not monitored.
+@Serializable
+data class CameraStatus(
+    val status: String = "unknown", // "online" | "offline" | "unknown" (no data / master-side LAN fault)
+    @SerialName("since_ts") val sinceTs: Double? = null,
+    @SerialName("failing_since_ts") val failingSinceTs: Double? = null,
+    @SerialName("last_ok_ts") val lastOkTs: Double? = null,
+    @SerialName("last_check_ts") val lastCheckTs: Double? = null,
+    @SerialName("latency_ms") val latencyMs: Int? = null,
+    @SerialName("lan_ok") val lanOk: Boolean? = null,
+    val detail: String? = null,
+    val host: String? = null,
+    val probe: String? = null,
+    @SerialName("offline_after_s") val offlineAfterS: Double? = null,
+    @SerialName("outages_24h") val outages24h: List<CameraOutage> = emptyList(),
+    @SerialName("last_recording_ts") val lastRecordingTs: Double? = null,
+)
+
+@Serializable
+data class CameraOutage(
+    val start: Double,
+    val end: Double? = null, // null = ongoing
+)
+
+@Serializable
+data class CameraResponse(
+    val camera: CameraStatus? = null,
 )
 
 @Serializable
@@ -216,6 +246,8 @@ data class EventsLatestResponse(
     @SerialName("current_status") val currentStatus: String? = null,
     @SerialName("current_status_since") val currentStatusSince: String? = null,
     @SerialName("next_prediction") val nextPrediction: NextPrediction? = null,
+    @SerialName("camera_status") val cameraStatus: String? = null,
+    @SerialName("camera_offline_since") val cameraOfflineSince: String? = null, // "HH:MM" while offline
     @SerialName("server_ts") val serverTs: String,
 )
 

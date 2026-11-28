@@ -76,6 +76,9 @@ class DashboardApi(private val baseUrlProvider: () -> String) {
         }.body()
     }
 
+    suspend fun getCamera(): CameraResponse =
+        client.get("$baseUrl/api/camera").body()
+
     suspend fun getOverallStats(): OverallStatsResponse =
         client.get("$baseUrl/api/stats/overall").body()
 

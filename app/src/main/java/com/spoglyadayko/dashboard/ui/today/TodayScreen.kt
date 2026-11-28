@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import com.spoglyadayko.dashboard.ui.components.CameraOfflineBanner
 import com.spoglyadayko.dashboard.ui.components.fadingEdges
 import com.spoglyadayko.dashboard.ui.components.sheenSweep
 import androidx.compose.ui.text.font.FontWeight
@@ -105,6 +106,14 @@ fun TodayScreen(
                         .sheenSweep { sheen.value },
                     contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 104.dp),
                 ) {
+                    state.camera?.takeIf { it.status == "offline" }?.let { camera ->
+                        item(key = "camera-offline") {
+                            CameraOfflineBanner(
+                                camera,
+                                modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 6.dp),
+                            )
+                        }
+                    }
                     if (excludedStatuses.isNotEmpty()) {
                         item {
                             // Slim filter bar: shown/total on the left, a connecting rule, and a clear
