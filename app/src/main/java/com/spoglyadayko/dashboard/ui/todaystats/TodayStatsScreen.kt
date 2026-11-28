@@ -61,6 +61,9 @@ private val ALL_STATUSES = listOf(
     "no_person", "significant_motion", "gate_crossing",
 )
 
+// Shown only when present in the day's counts (see StatusCountsGrid).
+private const val EMPTY_STATUS = "empty"
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TodayStatsScreen(
@@ -237,9 +240,18 @@ private fun StatusCountsGrid(
     excludedStatuses: Set<String>,
     onToggle: (String) -> Unit,
 ) {
-    // Always show all known statuses (even with 0 count), plus any unknown from data
-    val unknownStatuses = counts.keys.filter { it !in ALL_STATUSES }.sorted()
-    val displayStatuses = ALL_STATUSES + unknownStatuses
+    // Always show all known statuses (even with 0 count), plus any unknown from data.
+    // "empty" (router Wi-Fi outage recordings) is rare, so it's shown only when present — slotted
+    // between "error" and "no motion" (next to the other problem status) so it packs into the first
+    // line (error + no motion are the shortest pair, even at 3-digit no-motion counts) instead of being
+    // appended last and spilling onto a 4th line.
+    val knownStatuses = if (EMPTY_STATUS in counts) {
+        ALL_STATUSES.toMutableList().apply { add(indexOf("error") + 1, EMPTY_STATUS) }
+    } else {
+        ALL_STATUSES
+    }
+    val unknownStatuses = counts.keys.filter { it !in knownStatuses }.sorted()
+    val displayStatuses = knownStatuses + unknownStatuses
 
     // Theme-aware brand gradient (cyan->blue), matching the wordmark.
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
