@@ -106,7 +106,8 @@ fun TodayScreen(
                         .sheenSweep { sheen.value },
                     contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 104.dp),
                 ) {
-                    state.camera?.takeIf { it.status == "offline" }?.let { camera ->
+                    // Current state, so only on today's list (selectedDay == null; picking today resets it to null).
+                    state.camera?.takeIf { selectedDay == null && it.status == "offline" }?.let { camera ->
                         item(key = "camera-offline") {
                             CameraOfflineBanner(
                                 camera,

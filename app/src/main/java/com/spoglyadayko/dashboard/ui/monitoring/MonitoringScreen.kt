@@ -145,7 +145,7 @@ private fun CameraCard(camera: CameraStatus) {
                 if (camera.status == "offline" && camera.sinceTs != null) {
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        "${formatDurationShort(now - camera.sinceTs)} · since ${formatHhMm(camera.sinceTs)}",
+                        "since ${formatHhMm(camera.sinceTs)}",
                         style = MaterialTheme.typography.labelSmall.mono(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

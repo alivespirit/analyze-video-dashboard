@@ -73,7 +73,7 @@ Bottom navigation with 4 tabs (Today, Stats, Overall, Monitoring) using Horizont
 
 | Screen | Files | Description |
 |--------|-------|-------------|
-| Today | `ui/today/TodayScreen.kt`, `TodayViewModel.kt` | Per-video list with status, ReID, processing time. Day picker in top bar. A slim red "Camera offline · N min · since HH:MM" banner (`ui/components/CameraStatusUi.kt`) heads the list **only while** `/api/camera` reports `offline` — otherwise an empty list looks like a quiet day. The camera fetch is best-effort (older master → no banner). |
+| Today | `ui/today/TodayScreen.kt`, `TodayViewModel.kt` | Per-video list with status, ReID, processing time. Day picker in top bar. A slim red "Camera offline · N min · since HH:MM" banner (`ui/components/CameraStatusUi.kt`) heads **today's** list (not when another day is picked) **only while** `/api/camera` reports `offline` — otherwise an empty list looks like a quiet day. The camera fetch is best-effort (older master → no banner). |
 | Video Detail | `ui/today/VideoDetailScreen.kt`, `VideoDetailViewModel.kt` | Tabbed: highlight player, logs, ReID crops (long-press to copy to gallery), frames |
 | Today Stats | `ui/todaystats/TodayStatsScreen.kt`, `TodayStatsViewModel.kt` | Status counts, gate counts, processing time chart, away/back intervals |
 | Overall Stats | `ui/overallstats/OverallStatsScreen.kt`, `OverallStatsViewModel.kt` | Per-day video counts, weekday heatmaps |
