@@ -264,7 +264,8 @@ private fun WorkerCard(worker: WorkerStats) {
                     shape = RoundedCornerShape(4.dp),
                 ) {
                     Text(
-                        worker.status ?: "unknown",
+                        // API says "ok"; shown as "online" to match the Camera card.
+                        if (worker.status == "ok") "online" else worker.status ?: "unknown",
                         style = MaterialTheme.typography.labelSmall,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     )
