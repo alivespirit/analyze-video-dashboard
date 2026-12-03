@@ -1,6 +1,11 @@
 package com.spoglyadayko.dashboard.ui.todaystats
 
 import android.content.res.Configuration
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
@@ -42,6 +47,8 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -71,6 +78,7 @@ fun TodayStatsScreen(
     selectedDay: String?,
     onExcludedChanged: (Set<String>) -> Unit,
     onGateCrossingsClick: () -> Unit,
+    onVideoClick: (basename: String, day: String) -> Unit = { _, _ -> },
     viewModel: TodayStatsViewModel = koinViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -135,6 +143,7 @@ fun TodayStatsScreen(
                             awayIntervals = data.awayIntervals,
                             nowMinutes = nowMinutes,
                             onClick = onGateCrossingsClick,
+                            onVideoClick = { basename -> onVideoClick(basename, data.day) },
                         )
                     }
 
@@ -392,6 +401,7 @@ private fun GateCrossingsCard(
     awayIntervals: List<AwayInterval>,
     nowMinutes: Int?,
     onClick: () -> Unit,
+    onVideoClick: (basename: String) -> Unit,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -423,7 +433,7 @@ private fun GateCrossingsCard(
 
             if (awayIntervals.isNotEmpty()) {
                 HorizontalDivider()
-                AwayIntervalsSection(awayIntervals, nowMinutes)
+                AwayIntervalsSection(awayIntervals, nowMinutes, onVideoClick)
             }
         }
     }
@@ -440,7 +450,11 @@ private fun parseHhMmToMinutes(s: String?): Int? {
 }
 
 @Composable
-private fun AwayIntervalsSection(intervals: List<AwayInterval>, nowMinutes: Int?) {
+private fun AwayIntervalsSection(
+    intervals: List<AwayInterval>,
+    nowMinutes: Int?,
+    onVideoClick: (basename: String) -> Unit,
+) {
     val nowMarkerColor = MaterialTheme.colorScheme.tertiary
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val selColor = if (dark) Color(0xFF65E0FF) else Color(0xFF1591B5)
@@ -453,9 +467,9 @@ private fun AwayIntervalsSection(intervals: List<AwayInterval>, nowMinutes: Int?
     //   - right edge: ceil(max(latest end, now)) when viewing today, so the timeline keeps
     //     growing past the last interval; for past days it's ceil(latest end), or 24h if any
     //     interval is still open (shouldn't normally happen on past days).
-    val starts = intervals.mapNotNull { parseHhMmToMinutes(it.start) }
-    val ends = intervals.mapNotNull { parseHhMmToMinutes(it.end) }
-    val hasOpen = intervals.any { it.start != null && it.end == null }
+    val starts = intervals.mapNotNull { parseHhMmToMinutes(it.start ?: it.startAfter) }
+    val ends = intervals.mapNotNull { parseHhMmToMinutes(it.end ?: it.endBefore) }
+    val hasOpen = intervals.any { it.start != null && it.end == null && !it.missedEnd }
 
     val earliestStart = starts.minOrNull() ?: 0
     val dayStartMin = (earliestStart / 60) * 60
@@ -465,6 +479,20 @@ private fun AwayIntervalsSection(intervals: List<AwayInterval>, nowMinutes: Int?
     )
     val dayEndMin = (((latestEnd + 59) / 60) * 60).coerceAtLeast(dayStartMin + 60)
     val totalMin = (dayEndMin - dayStartMin).toFloat().coerceAtLeast(60f)
+
+    // Where a bar starts: the recorded away; for a missed away the previous back (fade-in start).
+    // Null = not drawn (a back carried over from the previous day).
+    fun barStart(iv: AwayInterval): Int? =
+        parseHhMmToMinutes(iv.start)
+            ?: if (iv.missedStart) parseHhMmToMinutes(iv.startAfter) else null
+
+    // Where a bar ends: the recorded return; for a missed return the next away (fade-out end);
+    // ongoing intervals end at "now" when viewing today, otherwise at the visible right edge.
+    fun barEnd(iv: AwayInterval): Int =
+        parseHhMmToMinutes(iv.end)
+            ?: (if (iv.missedEnd) parseHhMmToMinutes(iv.endBefore) else null)
+            ?: nowMinutes
+            ?: dayEndMin
 
     Column(modifier = Modifier.padding(12.dp)) {
         Text("Away/Back intervals", fontWeight = FontWeight.Medium)
@@ -479,9 +507,9 @@ private fun AwayIntervalsSection(intervals: List<AwayInterval>, nowMinutes: Int?
                     detectTapGestures { offset ->
                         val w = size.width.toFloat()
                         val idx = intervals.indexOfFirst { iv ->
-                            val s = parseHhMmToMinutes(iv.start)
+                            val s = barStart(iv)
                             if (s == null) false else {
-                                val e = parseHhMmToMinutes(iv.end) ?: nowMinutes ?: dayEndMin
+                                val e = barEnd(iv)
                                 val x1 = (s - dayStartMin) / totalMin * w
                                 val x2 = (e - dayStartMin) / totalMin * w
                                 offset.x >= x1 - 8f && offset.x <= x2.coerceAtLeast(x1 + 2f) + 8f
@@ -505,17 +533,31 @@ private fun AwayIntervalsSection(intervals: List<AwayInterval>, nowMinutes: Int?
             }
 
             intervals.forEachIndexed { index, iv ->
-                val s = parseHhMmToMinutes(iv.start) ?: return@forEachIndexed
-                val isOpen = iv.end == null
-                // Ongoing intervals end at "now" when viewing today; otherwise the visible right edge.
-                val e = parseHhMmToMinutes(iv.end) ?: nowMinutes ?: dayEndMin
+                val s = barStart(iv) ?: return@forEachIndexed
+                val isOpen = iv.end == null && !iv.missedEnd
+                val e = barEnd(iv)
                 val x1 = (s - dayStartMin) / totalMin * size.width
                 val x2 = (e - dayStartMin) / totalMin * size.width
                 val w = (x2 - x1).coerceAtLeast(2f)
 
                 // When one interval is selected, dim the others (matches the bar charts).
                 val dimmed = selected != null && index != selected
-                if (isOpen) {
+                if (iv.missedEnd || iv.missedStart) {
+                    // Return not recorded → the bar fades out towards the next away;
+                    // away not recorded → it fades in from the previous back.
+                    val a = if (dimmed) 0.3f else 1f
+                    val solid = AwayColor.copy(alpha = a)
+                    val clear = AwayColor.copy(alpha = 0f)
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            colors = if (iv.missedEnd) listOf(solid, clear) else listOf(clear, solid),
+                            startX = x1,
+                            endX = x1 + w,
+                        ),
+                        topLeft = Offset(x1, 0f),
+                        size = Size(w, size.height),
+                    )
+                } else if (isOpen) {
                     // Lighter fill + diagonal hatching to indicate "ongoing"
                     drawRect(
                         color = AwayColor.copy(alpha = if (dimmed) 0.18f else 0.4f),
@@ -599,7 +641,8 @@ private fun AwayIntervalsSection(intervals: List<AwayInterval>, nowMinutes: Int?
 
         Spacer(Modifier.height(8.dp))
 
-        // Compact list with arrows; tap a row (or its timeline bar) to highlight the pair.
+        // Compact list with arrows; tap a row (or its timeline bar) to highlight the pair and show
+        // the away/back videos' ReID crops below it.
         intervals.forEachIndexed { index, iv ->
             Row(
                 modifier = Modifier
@@ -613,9 +656,18 @@ private fun AwayIntervalsSection(intervals: List<AwayInterval>, nowMinutes: Int?
                     .padding(vertical = 2.dp, horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("\u2191", color = AwayColor, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "\u2191",
+                    color = if (iv.missedStart) AwayColor.copy(alpha = 0.5f) else AwayColor,
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 Spacer(Modifier.width(2.dp))
-                Text(iv.start ?: "...", style = MaterialTheme.typography.bodySmall.mono())
+                Text(
+                    iv.start ?: if (iv.missedStart) "?" else "...",
+                    style = MaterialTheme.typography.bodySmall.mono(),
+                    color = if (iv.start == null) MaterialTheme.colorScheme.onSurfaceVariant
+                        else Color.Unspecified,
+                )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     "\u2192",
@@ -627,6 +679,24 @@ private fun AwayIntervalsSection(intervals: List<AwayInterval>, nowMinutes: Int?
                     Text("\u2193", color = BackColor, style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.width(2.dp))
                     Text(iv.end, style = MaterialTheme.typography.bodySmall.mono())
+                } else if (iv.missedEnd) {
+                    Text(
+                        "\u2193",
+                        color = BackColor.copy(alpha = 0.5f),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Spacer(Modifier.width(2.dp))
+                    Text(
+                        "?",
+                        style = MaterialTheme.typography.bodySmall.mono(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "back not recorded",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 } else {
                     // Only "ongoing" when viewing today; for past days the end is simply unknown.
                     Text(
@@ -643,7 +713,132 @@ private fun AwayIntervalsSection(intervals: List<AwayInterval>, nowMinutes: Int?
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                if (iv.missedStart) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "away not recorded",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
+            AnimatedVisibility(
+                visible = selected == index,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                IntervalVideos(iv, selColor, onVideoClick)
+            }
+        }
+    }
+}
+
+/** Away + back video tiles (first ReID crop, time) for the selected interval; tap opens the video. */
+@Composable
+private fun IntervalVideos(
+    iv: AwayInterval,
+    selColor: Color,
+    onVideoClick: (basename: String) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        IntervalVideoTile(
+            arrow = "\u2191",
+            arrowColor = AwayColor,
+            label = "Away",
+            time = iv.start,
+            video = iv.startVideo,
+            cropUrl = iv.startCrop,
+            missingText = if (iv.missedStart) "not recorded" else "earlier",
+            selColor = selColor,
+            onVideoClick = onVideoClick,
+            modifier = Modifier.weight(1f),
+        )
+        IntervalVideoTile(
+            arrow = "\u2193",
+            arrowColor = BackColor,
+            label = "Back",
+            time = iv.end,
+            video = iv.endVideo,
+            cropUrl = iv.endCrop,
+            missingText = if (iv.missedEnd) "not recorded" else "not yet",
+            selColor = selColor,
+            onVideoClick = onVideoClick,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun IntervalVideoTile(
+    arrow: String,
+    arrowColor: Color,
+    label: String,
+    time: String?,
+    video: String?,
+    cropUrl: String?,
+    missingText: String,
+    selColor: Color,
+    onVideoClick: (basename: String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(8.dp)
+    val thumbShape = RoundedCornerShape(6.dp)
+    Row(
+        modifier = modifier
+            .clip(shape)
+            .border(1.dp, selColor.copy(alpha = if (video != null) 0.5f else 0.2f), shape)
+            .then(if (video != null) Modifier.clickable { onVideoClick(video) } else Modifier)
+            .padding(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 48.dp, height = 64.dp)
+                .clip(thumbShape)
+                .background(arrowColor.copy(alpha = 0.15f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (cropUrl != null) {
+                AsyncImage(
+                    model = cropUrl,
+                    contentDescription = "$label ReID crop",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Text(
+                    if (video != null) arrow else "?",
+                    color = arrowColor.copy(alpha = 0.7f),
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(arrow, color = arrowColor, style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.width(2.dp))
+                Text(label, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+            }
+            Text(
+                if (video != null) (time ?: "") else missingText,
+                style = if (video != null) MaterialTheme.typography.bodySmall.mono()
+                    else MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (video != null) {
+            Icon(
+                Icons.Default.ChevronRight,
+                contentDescription = "Open video",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }

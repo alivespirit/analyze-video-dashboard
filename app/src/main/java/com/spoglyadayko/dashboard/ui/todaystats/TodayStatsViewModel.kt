@@ -29,7 +29,15 @@ class TodayStatsViewModel(private val api: DashboardApi) : ViewModel() {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(loading = true, error = null)
             try {
-                val data = api.getTodayStats(day = day)
+                val raw = api.getTodayStats(day = day)
+                val data = raw.copy(
+                    awayIntervals = raw.awayIntervals.map { iv ->
+                        iv.copy(
+                            startCrop = iv.startCrop?.let { api.imageUrl(it) },
+                            endCrop = iv.endCrop?.let { api.imageUrl(it) },
+                        )
+                    },
+                )
                 _uiState.value = TodayStatsUiState(loading = false, data = data)
             } catch (e: Exception) {
                 _uiState.value = TodayStatsUiState(loading = false, error = e.message)

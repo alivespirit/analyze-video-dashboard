@@ -101,6 +101,20 @@ data class AwayInterval(
     val start: String? = null,
     val end: String? = null,
     val dur: String? = null,
+    // The "back" wasn't recorded (a new "away" came first): end stays null and the bar fades out
+    // towards endBefore (HH:MM of that next away = the latest possible return time).
+    @SerialName("missed_end") val missedEnd: Boolean = false,
+    @SerialName("end_before") val endBefore: String? = null,
+    // The "away" wasn't recorded (a second "back" in a row): start stays null and the bar fades in
+    // from startAfter (HH:MM of the previous back = the earliest possible leave time).
+    @SerialName("missed_start") val missedStart: Boolean = false,
+    @SerialName("start_after") val startAfter: String? = null,
+    // Videos that opened/closed the interval and their first ReID crop (relative /api/image/... URL;
+    // resolved to a full URL in TodayStatsViewModel).
+    @SerialName("start_video") val startVideo: String? = null,
+    @SerialName("end_video") val endVideo: String? = null,
+    @SerialName("start_crop") val startCrop: String? = null,
+    @SerialName("end_crop") val endCrop: String? = null,
 )
 
 @Serializable

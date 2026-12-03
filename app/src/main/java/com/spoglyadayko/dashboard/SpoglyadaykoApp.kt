@@ -410,6 +410,9 @@ fun SpoglyadaykoApp(deepLinkVideo: StateFlow<String?>? = null) {
                                 selectedDay = selectedDay,
                                 onExcludedChanged = { scope.launch { settingsStore.setExcludedStatuses(it) } },
                                 onGateCrossingsClick = { navController.navigate("gate_crossings") },
+                                onVideoClick = { basename, day ->
+                                    navController.navigate("video_detail/$basename?day=$day")
+                                },
                             )
                             1 -> TodayScreen(
                                 excludedStatuses = excludedStatuses,
