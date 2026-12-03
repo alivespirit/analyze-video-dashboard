@@ -664,7 +664,8 @@ private fun AwayIntervalsSection(
                 )
                 Spacer(Modifier.width(2.dp))
                 Text(
-                    iv.start ?: if (iv.missedStart) "?" else "...",
+                    // Pad placeholders to "HH:MM" width (mono font) so the → lines up across rows.
+                    iv.start ?: (if (iv.missedStart) "?" else "...").padEnd(5),
                     style = MaterialTheme.typography.bodySmall.mono(),
                     color = if (iv.start == null) MaterialTheme.colorScheme.onSurfaceVariant
                         else Color.Unspecified,
