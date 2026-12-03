@@ -19,12 +19,19 @@ import androidx.compose.ui.unit.dp
 import com.spoglyadayko.dashboard.data.api.CameraStatus
 import com.spoglyadayko.dashboard.data.api.LedgerEntry
 import com.spoglyadayko.dashboard.data.api.MasterStats
+import com.spoglyadayko.dashboard.data.api.PowerNode
+import com.spoglyadayko.dashboard.data.api.PowerSegment
+import com.spoglyadayko.dashboard.data.api.PowerStatus
 import com.spoglyadayko.dashboard.data.api.TeslaStats
 import com.spoglyadayko.dashboard.data.api.WorkerStats
-import com.spoglyadayko.dashboard.ui.components.CameraAvailabilityStrip
+import com.spoglyadayko.dashboard.ui.components.AvailabilityStrip
+import com.spoglyadayko.dashboard.ui.components.StripSpan
 import com.spoglyadayko.dashboard.ui.components.formatDurationShort
 import com.spoglyadayko.dashboard.ui.components.formatHhMm
 import com.spoglyadayko.dashboard.ui.components.rememberNowSeconds
+import com.spoglyadayko.dashboard.ui.components.secondsIn24h
+import com.spoglyadayko.dashboard.ui.theme.OnPowerOnBattery
+import com.spoglyadayko.dashboard.ui.theme.PowerOnBattery
 import com.spoglyadayko.dashboard.ui.theme.fmt
 import com.spoglyadayko.dashboard.ui.theme.mono
 import com.spoglyadayko.dashboard.ui.theme.statusColor
@@ -61,11 +68,11 @@ fun MonitoringScreen(viewModel: MonitoringViewModel = koinViewModel()) {
                 ) {
                     // The camera feeds the whole pipeline, so it leads.
                     if (data.camera != null) {
-                        item { CameraCard(data.camera) }
+                        item { CameraCard(data.camera, data.master, data.power) }
                     }
-                    item { MasterCard(data.master) }
+                    item { MasterCard(data.master, data.power?.master, data.power?.outageSinceTs) }
                     if (data.worker != null) {
-                        item { WorkerCard(data.worker) }
+                        item { WorkerCard(data.worker, data.power?.worker) }
                     }
                     if (data.tesla != null) {
                         item { TeslaCard(data.tesla) }
@@ -117,39 +124,21 @@ fun MonitoringScreen(viewModel: MonitoringViewModel = koinViewModel()) {
 }
 
 @Composable
-private fun CameraCard(camera: CameraStatus) {
+private fun CameraCard(camera: CameraStatus, master: MasterStats, power: PowerStatus?) {
     val now = rememberNowSeconds()
-    val okColor = MaterialTheme.colorScheme.secondary
     val downColor = MaterialTheme.colorScheme.error
+    // The camera is on the master's power grid: master on battery = camera on battery power too.
+    val onBattery = master.batteryPlugged == false
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Camera", fontWeight = FontWeight.Bold)
-                Spacer(Modifier.width(8.dp))
-                Surface(
-                    color = when (camera.status) {
-                        "online" -> okColor
-                        "offline" -> downColor
-                        else -> MaterialTheme.colorScheme.outline
-                    },
-                    shape = RoundedCornerShape(4.dp),
-                ) {
-                    Text(
-                        camera.status,
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                }
-                if (camera.status == "offline" && camera.sinceTs != null) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        "since ${formatHhMm(camera.sinceTs)}",
-                        style = MaterialTheme.typography.labelSmall.mono(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+            when {
+                camera.status == "offline" -> CardHeader("Camera", ChipKind.Offline, "offline", camera.sinceTs)
+                camera.status == "online" && onBattery ->
+                    CardHeader("Camera", ChipKind.OnBattery, "on battery", power?.outageSinceTs)
+                camera.status == "online" -> CardHeader("Camera", ChipKind.Online, "online")
+                else -> CardHeader("Camera", ChipKind.Unknown, camera.status)
             }
             Spacer(Modifier.height(8.dp))
 
@@ -175,42 +164,135 @@ private fun CameraCard(camera: CameraStatus) {
                 )
             }
 
-            Spacer(Modifier.height(8.dp))
-            CameraAvailabilityStrip(camera.outages24h, now, okColor, downColor)
-            Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
-                Text(
-                    "24h",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.weight(1f))
-                val downSecs = camera.outages24h.sumOf { o ->
-                    ((o.end ?: now) - maxOf(o.start, now - 86_400.0)).coerceAtLeast(0.0)
-                }
-                val n = camera.outages24h.size
-                Text(
-                    if (n == 0) "no outages" else "$n outage${if (n > 1) "s" else ""} · ${formatDurationShort(downSecs)} down",
-                    style = MaterialTheme.typography.labelSmall.mono(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    "now",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            // Master's battery periods (yellow) and its own off time (grey: camera unknown) under
+            // the camera's outages (red).
+            val masterSegs = power?.master?.segments24h.orEmpty()
+            val unknownColor = MaterialTheme.colorScheme.outline
+            val spans = powerSpans(masterSegs.filter { it.kind == "battery" }) +
+                masterSegs.filter { it.kind == "off" }.map { StripSpan(it.start, it.end, unknownColor) } +
+                camera.outages24h.map { StripSpan(it.start, it.end, downColor) }
+            val downSecs = camera.outages24h.sumOf { secondsIn24h(it.start, it.end, now) }
+            val batterySecs = masterSegs.filter { it.kind == "battery" }.sumOf { secondsIn24h(it.start, it.end, now) }
+            StripWithFooter(spans, now, stripSummary(camera.outages24h.size, downSecs, batterySecs))
         }
     }
 }
 
+private enum class ChipKind { Online, OnBattery, Offline, Unknown }
+
 @Composable
-private fun MasterCard(master: MasterStats) {
+private fun StatusChip(kind: ChipKind, label: String) {
+    val bg = when (kind) {
+        ChipKind.Online -> MaterialTheme.colorScheme.secondary
+        ChipKind.OnBattery -> PowerOnBattery
+        ChipKind.Offline -> MaterialTheme.colorScheme.error
+        ChipKind.Unknown -> MaterialTheme.colorScheme.outline
+    }
+    Surface(
+        color = bg,
+        contentColor = if (kind == ChipKind.OnBattery) OnPowerOnBattery else contentColorFor(bg),
+        shape = RoundedCornerShape(4.dp),
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+    }
+}
+
+// Card title + status chip + "since HH:MM" (shown for any non-online state).
+@Composable
+private fun CardHeader(title: String, kind: ChipKind, label: String, sinceTs: Double? = null) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(title, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.width(8.dp))
+        StatusChip(kind, label)
+        if (kind != ChipKind.Online && sinceTs != null) {
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "since ${formatHhMm(sinceTs)}",
+                style = MaterialTheme.typography.labelSmall.mono(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+// Power segments -> strip spans: on battery yellow, off red, unknown grey.
+@Composable
+private fun powerSpans(segments: List<PowerSegment>): List<StripSpan> {
+    val off = MaterialTheme.colorScheme.error
+    val unknown = MaterialTheme.colorScheme.outline
+    return segments.map { s ->
+        StripSpan(
+            s.start, s.end,
+            when (s.kind) {
+                "battery" -> PowerOnBattery
+                "off" -> off
+                else -> unknown
+            },
+        )
+    }
+}
+
+private fun powerSummary(node: PowerNode, now: Double): String {
+    val off = node.segments24h.filter { it.kind == "off" }
+    return stripSummary(
+        off.size,
+        off.sumOf { secondsIn24h(it.start, it.end, now) },
+        node.segments24h.filter { it.kind == "battery" }.sumOf { secondsIn24h(it.start, it.end, now) },
+    )
+}
+
+// "2 outages · 1 h 5 min down · 3 h on battery" / "no outages".
+private fun stripSummary(outages: Int, downSecs: Double, batterySecs: Double): String {
+    val parts = buildList {
+        if (outages > 0) add("$outages outage${if (outages > 1) "s" else ""} · ${formatDurationShort(downSecs)} down")
+        if (batterySecs > 0) add("${formatDurationShort(batterySecs)} on battery")
+    }
+    return if (parts.isEmpty()) "no outages" else parts.joinToString(" · ")
+}
+
+// 24h availability strip with "24h · summary · now" under it.
+@Composable
+private fun StripWithFooter(spans: List<StripSpan>, now: Double, summary: String) {
+    Spacer(Modifier.height(8.dp))
+    AvailabilityStrip(spans, now, MaterialTheme.colorScheme.secondary)
+    Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+        Text(
+            "24h",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.weight(1f))
+        Text(
+            summary,
+            style = MaterialTheme.typography.labelSmall.mono(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.weight(1f))
+        Text(
+            "now",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun MasterCard(master: MasterStats, power: PowerNode?, outageSinceTs: Double?) {
+    val now = rememberNowSeconds()
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text("Master", fontWeight = FontWeight.Bold)
+            // The API runs on the master, so it's never "offline" here; off periods show on the strip.
+            if (master.batteryPlugged == false) {
+                CardHeader("Master", ChipKind.OnBattery, "on battery", outageSinceTs ?: power?.sinceTs)
+            } else {
+                CardHeader("Master", ChipKind.Online, "online")
+            }
             Spacer(Modifier.height(8.dp))
 
             StatRow(icon = Icons.Default.Memory, label = "CPU", value = "${master.cpuPercent.fmt("%.1f")}%")
@@ -245,39 +327,40 @@ private fun MasterCard(master: MasterStats) {
                 )
                 AnimatedBar((master.batteryPercent / 100.0).toFloat(), batteryColor(master.batteryPercent))
             }
+
+            if (power != null) {
+                StripWithFooter(powerSpans(power.segments24h), now, powerSummary(power, now))
+            }
         }
     }
 }
 
 @Composable
-private fun WorkerCard(worker: WorkerStats) {
+private fun WorkerCard(worker: WorkerStats, power: PowerNode?) {
+    val now = rememberNowSeconds()
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Worker", fontWeight = FontWeight.Bold)
-                Spacer(Modifier.width(8.dp))
-                Surface(
-                    color = if (worker.status == "ok") MaterialTheme.colorScheme.secondary
-                    else MaterialTheme.colorScheme.error,
-                    shape = RoundedCornerShape(4.dp),
-                ) {
-                    Text(
-                        // API says "ok"; shown as "online" to match the Camera card.
-                        if (worker.status == "ok") "online" else worker.status ?: "unknown",
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                }
-                if (worker.status != "ok" && worker.offlineSince != null) {
+            when {
+                // API says "ok"; shown as "online" to match the Camera card.
+                worker.status == "ok" && worker.batteryPlugged == false -> CardHeader(
+                    "Worker", ChipKind.OnBattery, "on battery",
+                    power?.takeIf { it.status == "on_battery" }?.sinceTs,
+                )
+                worker.status == "ok" -> CardHeader("Worker", ChipKind.Online, "online")
+                else -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Worker", fontWeight = FontWeight.Bold)
                     Spacer(Modifier.width(8.dp))
-                    val sinceShort = worker.offlineSince.substringBeforeLast(":")
-                    Text(
-                        "since $sinceShort",
-                        style = MaterialTheme.typography.labelSmall.mono(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    StatusChip(ChipKind.Offline, worker.status ?: "unknown")
+                    if (worker.offlineSince != null) {
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "since ${worker.offlineSince.substringBeforeLast(":")}",
+                            style = MaterialTheme.typography.labelSmall.mono(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -354,6 +437,10 @@ private fun WorkerCard(worker: WorkerStats) {
                     value = "${worker.batteryPercent.fmt("%.0f")}%$batterySuffix",
                 )
                 AnimatedBar((worker.batteryPercent / 100.0).toFloat(), batteryColor(worker.batteryPercent))
+            }
+
+            if (power != null) {
+                StripWithFooter(powerSpans(power.segments24h), now, powerSummary(power, now))
             }
         }
     }

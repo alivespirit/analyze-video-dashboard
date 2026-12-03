@@ -23,6 +23,10 @@ val ReidMatched = Color(0xFF2BA8C4)
 val ReidUnmatched = Color(0xFF1E3A8A)
 val ReidNeg = Color(0xFF602085)
 
+// Power: on battery (mains down) — chip + availability strip
+val PowerOnBattery = Color(0xFFFACC15)
+val OnPowerOnBattery = Color(0xFF1E1E1E)
+
 // Away/back
 val AwayColor = Color(0xFF24BF91)
 val BackColor = Color(0xFFEF4444)

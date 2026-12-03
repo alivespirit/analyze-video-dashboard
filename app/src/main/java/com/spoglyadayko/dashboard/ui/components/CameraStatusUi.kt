@@ -15,7 +15,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.spoglyadayko.dashboard.data.api.CameraOutage
 import com.spoglyadayko.dashboard.data.api.CameraStatus
 import com.spoglyadayko.dashboard.ui.theme.mono
 import kotlinx.coroutines.delay
@@ -90,16 +89,19 @@ fun CameraOfflineBanner(camera: CameraStatus, modifier: Modifier = Modifier) {
     }
 }
 
+/** One coloured span on an [AvailabilityStrip]; `end == null` = still ongoing. */
+data class StripSpan(val start: Double, val end: Double?, val color: Color)
+
 /**
- * Last-24h availability: a green bar with red gaps for every failed-probe streak (short blips
- * included, drawn at least 2 px wide so a flapping Wi-Fi stays visible).
+ * Last-24h availability: an [okColor] bar with a coloured span for every non-online period
+ * (outage red, on battery yellow, unknown grey). Spans are drawn in list order, so later ones
+ * paint over earlier ones; short blips are drawn at least 2 px wide so they stay visible.
  */
 @Composable
-fun CameraAvailabilityStrip(
-    outages: List<CameraOutage>,
+fun AvailabilityStrip(
+    spans: List<StripSpan>,
     nowTs: Double,
     okColor: Color,
-    downColor: Color,
     modifier: Modifier = Modifier,
 ) {
     val windowStart = nowTs - 86_400.0
@@ -111,14 +113,18 @@ fun CameraAvailabilityStrip(
     ) {
         drawRect(okColor)
         val minW = 2.dp.toPx()
-        outages.forEach { o ->
+        spans.forEach { o ->
             val start = o.start.coerceAtLeast(windowStart)
             val end = (o.end ?: nowTs).coerceAtMost(nowTs)
             if (end <= windowStart || end < start) return@forEach
             val x0 = ((start - windowStart) / 86_400.0 * size.width).toFloat()
             val x1 = ((end - windowStart) / 86_400.0 * size.width).toFloat()
             val w = maxOf(x1 - x0, minW)
-            drawRect(downColor, topLeft = Offset(minOf(x0, size.width - w), 0f), size = Size(w, size.height))
+            drawRect(o.color, topLeft = Offset(minOf(x0, size.width - w), 0f), size = Size(w, size.height))
         }
     }
 }
+
+/** Seconds of [start, end ?: now] inside the last 24 h. */
+fun secondsIn24h(start: Double, end: Double?, nowTs: Double): Double =
+    ((end ?: nowTs) - maxOf(start, nowTs - 86_400.0)).coerceAtLeast(0.0)

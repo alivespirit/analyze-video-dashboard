@@ -154,7 +154,33 @@ data class MonitoringResponse(
     val worker: WorkerStats? = null,
     val tesla: TeslaStats? = null,
     val camera: CameraStatus? = null,
+    // Mains power + master/worker power history (master's power monitor). null = not monitored.
+    val power: PowerStatus? = null,
     @SerialName("ledger_recent") val ledgerRecent: List<LedgerEntry>,
+)
+
+@Serializable
+data class PowerStatus(
+    val grid: String = "unknown", // "on" | "off" (master on battery = blackout) | "unknown"
+    @SerialName("outage_since_ts") val outageSinceTs: Double? = null,
+    val master: PowerNode? = null,
+    val worker: PowerNode? = null, // null when the worker isn't configured
+)
+
+@Serializable
+data class PowerNode(
+    // master: "online" | "on_battery" | "off" | "unknown"; worker: also "offline"
+    val status: String = "unknown",
+    @SerialName("since_ts") val sinceTs: Double? = null,
+    @SerialName("segments_24h") val segments24h: List<PowerSegment> = emptyList(),
+)
+
+// A non-online span on the availability strip (online = the strip's base colour).
+@Serializable
+data class PowerSegment(
+    val start: Double,
+    val end: Double? = null, // null = ongoing
+    val kind: String = "off", // "battery" (yellow) | "off" (red) | "unknown" (grey)
 )
 
 // Camera LAN reachability probed by the master (TCP + TLS handshake). null = not monitored.
