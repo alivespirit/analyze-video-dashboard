@@ -47,6 +47,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
 import androidx.compose.ui.unit.Constraints
@@ -788,17 +789,19 @@ private fun IntervalVideoTile(
 ) {
     val shape = RoundedCornerShape(8.dp)
     val thumbShape = RoundedCornerShape(6.dp)
-    Row(
+    // Full-width 3:4 crop (same ratio as the recognition wall) with a one-line caption below.
+    // Placeholders keep the same size so the Away and Back tiles stay aligned.
+    Column(
         modifier = modifier
             .clip(shape)
             .border(1.dp, selColor.copy(alpha = if (video != null) 0.5f else 0.2f), shape)
             .then(if (video != null) Modifier.clickable { onVideoClick(video) } else Modifier)
             .padding(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(width = 48.dp, height = 64.dp)
+                .fillMaxWidth()
+                .aspectRatio(3f / 4f)
                 .clip(thumbShape)
                 .background(arrowColor.copy(alpha = 0.15f)),
             contentAlignment = Alignment.Center,
@@ -815,30 +818,36 @@ private fun IntervalVideoTile(
                     if (video != null) arrow else "?",
                     color = arrowColor.copy(alpha = 0.7f),
                     fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.headlineMedium,
                 )
             }
         }
-        Spacer(Modifier.width(8.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(arrow, color = arrowColor, style = MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.width(2.dp))
-                Text(label, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
-            }
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(arrow, color = arrowColor, style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.width(2.dp))
+            Text(label, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.width(6.dp))
             Text(
                 if (video != null) (time ?: "") else missingText,
                 style = if (video != null) MaterialTheme.typography.bodySmall.mono()
                     else MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
-        }
-        if (video != null) {
-            Icon(
-                Icons.Default.ChevronRight,
-                contentDescription = "Open video",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
-            )
+            if (video != null) {
+                Icon(
+                    Icons.Default.ChevronRight,
+                    contentDescription = "Open video",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }
