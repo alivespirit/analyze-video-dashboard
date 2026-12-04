@@ -790,8 +790,10 @@ private fun IntervalVideoTile(
 ) {
     val shape = RoundedCornerShape(8.dp)
     val thumbShape = RoundedCornerShape(6.dp)
-    // Full-width 3:4 crop (same ratio as the recognition wall) with a one-line caption below.
-    // Placeholders keep the same size so the Away and Back tiles stay aligned.
+    // Full-width 3:5 crop with a one-line caption below. ReID person crops have h/w median ~1.7
+    // (p10 1.5, p90 1.96), so 3:5 + Fit shows the whole person (head and feet) with at most thin
+    // tinted bars: above/below for wider crops, at the sides for taller ones. Placeholders keep
+    // the same size so the Away and Back tiles stay aligned.
     Column(
         modifier = modifier
             .clip(shape)
@@ -802,7 +804,7 @@ private fun IntervalVideoTile(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(3f / 4f)
+                .aspectRatio(3f / 5f)
                 .clip(thumbShape)
                 .background(arrowColor.copy(alpha = 0.15f)),
             contentAlignment = Alignment.Center,
@@ -811,7 +813,7 @@ private fun IntervalVideoTile(
                 AsyncImage(
                     model = cropUrl,
                     contentDescription = "$label ReID crop",
-                    contentScale = ContentScale.Crop,
+                    contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
