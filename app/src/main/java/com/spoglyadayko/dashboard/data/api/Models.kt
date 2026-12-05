@@ -267,6 +267,17 @@ data class WorkerStats(
     val route: String? = null,
     @SerialName("route_url") val routeUrl: String? = null,
     @SerialName("fallback_configured") val fallbackConfigured: Boolean? = null,
+    // CUDA health (worker/gpu_health.py): "ok" / "error" / "rebooting" / "unknown" / "absent" /
+    // "disabled"; null from an older worker. status stays "ok" while the GPU is broken.
+    @SerialName("gpu_status") val gpuStatus: String? = null,
+    @SerialName("gpu_error") val gpuError: String? = null,
+    @SerialName("gpu_reboot_at_ts") val gpuRebootAtTs: Double? = null,
+    // Why no self-heal reboot: "disabled" / "cooldown" / "daily_limit" / "command_failed".
+    @SerialName("gpu_reboot_blocked") val gpuRebootBlocked: String? = null,
+    @SerialName("gpu_last_reboot_ts") val gpuLastRebootTs: Double? = null,
+    // Live perf state from nvidia-smi: "P0" (full clocks) .. "P8" (idle), and power draw in W.
+    @SerialName("gpu_pstate") val gpuPstate: String? = null,
+    @SerialName("gpu_power_w") val gpuPowerW: Double? = null,
 )
 
 @Serializable

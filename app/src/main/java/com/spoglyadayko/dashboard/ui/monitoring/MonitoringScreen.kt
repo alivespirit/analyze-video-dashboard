@@ -383,6 +383,8 @@ private fun WorkerCard(worker: WorkerStats, power: PowerNode?) {
                 )
             }
 
+            if (worker.status == "ok") GpuRow(worker)
+
             if (worker.activeTasks != null && worker.maxTasks != null) {
                 StatRow(
                     icon = Icons.Default.PlayArrow,
@@ -511,6 +513,46 @@ private fun RouteRow(label: String, route: String, host: String?) {
         value = if (host.isNullOrBlank()) name else "$name · $host",
         valueColor = if (isFallback) MaterialTheme.colorScheme.tertiary else null,
     )
+}
+
+// Worker CUDA health + live perf state ("ok · P8 · 1.0 W"). Hidden for an older worker / no GPU /
+// checks off. While broken, detection runs on the master; the worker reboots itself unless
+// blocked (reason shown). Idle should settle at P8 / ~1 W within ~30 s of the last video.
+@Composable
+private fun GpuRow(worker: WorkerStats) {
+    val status = worker.gpuStatus ?: return
+    if (status == "absent" || status == "disabled") return
+    val value = when (status) {
+        "rebooting" -> "rebooting" + (worker.gpuRebootAtTs?.let { " at ${formatHhMm(it)}" } ?: "")
+        "error" -> "error" + when (worker.gpuRebootBlocked) {
+            null -> ""
+            "cooldown" -> " · rebooted at ${worker.gpuLastRebootTs?.let { formatHhMm(it) } ?: "?"}, no fix"
+            "daily_limit" -> " · reboot limit reached"
+            "command_failed" -> " · reboot failed"
+            "disabled" -> " · auto-reboot off"
+            else -> " · ${worker.gpuRebootBlocked}"
+        }
+        else -> status
+    }
+    val perf = listOfNotNull(worker.gpuPstate, worker.gpuPowerW?.let { "${it.fmt("%.1f")} W" })
+    StatRow(
+        icon = Icons.Default.DeveloperBoard,
+        label = "GPU",
+        value = (listOf(value) + perf).joinToString(" · "),
+        valueColor = when (status) {
+            "error" -> MaterialTheme.colorScheme.error
+            "rebooting" -> MaterialTheme.colorScheme.tertiary
+            else -> null
+        },
+    )
+    if ((status == "error" || status == "rebooting") && !worker.gpuError.isNullOrBlank()) {
+        Text(
+            worker.gpuError,
+            style = MaterialTheme.typography.labelSmall.mono(),
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(start = 26.dp, bottom = 2.dp),
+        )
+    }
 }
 
 private fun hostOfUrl(url: String): String? =
