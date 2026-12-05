@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.spoglyadayko.dashboard.data.api.CameraStatus
 import com.spoglyadayko.dashboard.data.api.LedgerEntry
@@ -245,13 +246,14 @@ private fun powerSummary(node: PowerNode, now: Double): String {
     )
 }
 
-// "2 outages · 1 h 5 min down · 3 h on battery" / "no outages".
+// "2 outages · 1 h 5 min down\n3 h on battery" / "no outages". Downtime and battery go on
+// separate lines so a wrap never splits a group.
 private fun stripSummary(outages: Int, downSecs: Double, batterySecs: Double): String {
     val parts = buildList {
         if (outages > 0) add("$outages outage${if (outages > 1) "s" else ""} · ${formatDurationShort(downSecs)} down")
         if (batterySecs > 0) add("${formatDurationShort(batterySecs)} on battery")
     }
-    return if (parts.isEmpty()) "no outages" else parts.joinToString(" · ")
+    return if (parts.isEmpty()) "no outages" else parts.joinToString("\n")
 }
 
 // 24h availability strip with "24h · summary · now" under it.
@@ -265,13 +267,15 @@ private fun StripWithFooter(spans: List<StripSpan>, now: Double, summary: String
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.weight(1f))
+        // Weighted, so "24h" and "now" are measured first and never squeezed; a long summary
+        // wraps centered between them.
         Text(
             summary,
             style = MaterialTheme.typography.labelSmall.mono(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
         )
-        Spacer(Modifier.weight(1f))
         Text(
             "now",
             style = MaterialTheme.typography.labelSmall,
